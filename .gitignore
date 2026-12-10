@@ -1,0 +1,5 @@
+build/
+*.journal
+*.snapshot
+engine.manifest
+strategy_engine.json
