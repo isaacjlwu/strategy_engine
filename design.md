@@ -417,7 +417,42 @@ cmake --build build/release --target strategy_engine_check --parallel
 
 首次旧实现百万基准因 OMS 对历史成交逐个线性扫描 `trade_id`，运行约 20 分钟仍未完成且无最终 JSON，已保留为失败历史。随后把幂等查询改为私有 `trade_id` 索引，并在快照恢复时重建索引；没有通过置空 `trade_id` 绕过检查。上述正式数字均为索引修复后的结果。
 
-### 2. 网格与恢复实测
+### 2. 多进程 synthetic T2O 与完整 K2O
+
+`apps/multiprocess_t2o_benchmark.cpp` 提供两种明确分离的口径，均使用三个进程、固定规则策略、OMS Memory/SimulatedGateway 和单在途事件；进程分别请求绑定 CPU 2/3/4。通过 Shifu 运行：
+
+```sh
+./shifu strategy:multiprocess-bench -- --mode synthetic --events 1000000
+./shifu strategy:multiprocess-bench -- --mode k2o --events 1000000
+```
+
+synthetic 的 t0 是行情进程在用户态生成事件的时刻，t4 是 OMS `submit()` 返回；单调时钟映射到父进程记录的系统时间基准。该口径只覆盖行情 SHM、策略、订单 SHM 和 OMS，不含网络收包与解码。
+
+K2O 的链路为：
+
+```text
+TCP client 单帧发送（不计入）
+  -> SO_TIMESTAMPNS 内核软件收包 t0
+  -> CustomTcpServer / CustomDecoder / 标准化
+  -> Dispatcher 收包线程到下游消费
+  -> 行情 SHM -> 固定规则策略 -> 订单 SHM
+  -> OMS 风控、预留、模拟网关 submit() 返回 t4
+```
+
+K2O 的 t0 是 Trade 帧第一段非空 `recvmsg` 的 `SCM_TIMESTAMPNS`，t4 直接读取同源 `CLOCK_REALTIME`。每帧完整处理后才发送下一帧，不 pacing、不批量发送。缺时间戳、负延迟、非法帧、Gap、重复、分发丢弃/断连、子进程失败或样本不完整均失败关闭，不跳样。
+
+2026-12-10 五轮独立进程实测，每轮 100 万事件：
+
+| 口径 | P50 范围（ns） | P99 范围（ns） | P999 范围（ns） | max 范围（ns） | 单在途完成速率（orders/s） |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| synthetic T2O | 4,118–4,227 | 10,630–10,926 | 21,498–21,929 | 96,460,242–173,964,267 | 177,112–179,796 |
+| 完整 K2O | 25,354–25,810 | 641,564–655,971 | 1,004,213–1,011,459 | 111,017,670–185,333,876 | 21,059.8–21,328.3 |
+
+两种模式五轮均为每轮 1,000,000 订单、1,000,000 有效样本，错误和丢样为 0。K2O 另验证五轮合计 500 万帧全部解码、分发和消费，缺内核时间戳、Gap、重复、非法帧、分发丢弃和断连均为 0。原始文件为 `multiprocess_t2o_release_1.json` 至 `_5.json`、`multiprocess_k2o_release_1.json` 至 `_5.json`。
+
+K2O 尾部显著高于 P50，未用中位数替代或删除离群值；本次没有调度/缺页轨迹，不作单点归因。K2O 的负载与 market_data_feed 持续灌流场景不同，两个结果不能直接比较优劣。该指标不是网卡 wire-to-order、真实柜台 O2R 或生产吞吐证明。
+
+### 3. 网格与恢复实测
 
 `grid_release.json` 对应第九节命令：2,000 条行情、24 次提交和实际外发、24 笔接受、8 笔成交，净持仓 +4，现金 999,992,100；所有错误和拒单计数为零。该结果证明本地“行情→网格→OMS→撮合→成交→持仓/资金”链路执行，不证明策略盈利能力。
 
@@ -428,9 +463,9 @@ cmake --build build/release --target strategy_engine_check --parallel
 - 100 条旧行情全部判为 stale，恢复后 0 次新提交、0 笔新成交，净持仓 -1、现金 999,998,990 与恢复前一致；
 - 这是单个确定性小快照样本，不能外推为大规模或真实故障下的 <1 秒 SLA。恢复后 OMS 全量 hash 包含新的 snapshot/reconcile 运维状态，因此允许 hash 合法变化，业务订单、成交、账户和持仓必须一致。
 
-### 3. 验证状态与未验证项
+### 4. 验证状态与未验证项
 
-- Release 策略引擎测试 5/5，OMS 核心、行情、日志、恢复、对账及撮合网关相关测试 7/7 通过。
+- 本轮 Release 聚合测试 14/14 通过：策略运行测试 5/5、新增 synthetic/K2O 多进程测试 2/2、OMS 核心/行情/日志/恢复/对账/撮合相关测试 7/7。既有 `core_tests.cpp` 聚合初始化编译警告仍存在，不作为通过证据。
 - ASan、UBSan、TSan 策略测试均 5/5，通过后的 OMS core/recovery 测试均 2/2。ASan 首次因执行环境预加载 `sbox.so` 先于 `libasan` 而失败；确认库顺序原因后在无该预加载冲突的环境重跑通过，首次失败不删除。
-- 根 `docs:check` 报告 23 个既有 Markdown 错误，均不在本策略引擎文档；`docs:prose:required` 因 Docker `ENOENT` 未执行 Vale。根 `check:source` 在读取既有嵌套仓库目录时以 `EISDIR` 失败，不能记为通过。
+- 本轮根 `docs:check` 报告 24 个既有 Markdown 错误，均不在本策略引擎自有 README/design；`docs:prose:required` 因 Docker `ENOENT` 未执行 Vale。根 `check:source` 在启动阶段报告 `needs node` 并退出 127，未进入源码门禁，以上均不能记为通过。
 - 真实柜台/交易所联调、真实网络 RTT、收益相关系数、多策略隔离、多进程/多语言 SDK、长稳与生产 SLA 均未验证。

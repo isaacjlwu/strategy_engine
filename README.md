@@ -72,6 +72,7 @@ Journal / SHM / Synthetic
 | `src/metrics.cpp` | 固定容量延迟记录与分位数统计 |
 | `apps/strategy_engine_live.cpp` | 可执行交易闭环 CLI |
 | `apps/strategy_engine_benchmark.cpp` | 可重复性能基准，输出逐轮 JSON |
+| `apps/multiprocess_t2o_benchmark.cpp` | 三进程 synthetic T2O 与真实 TCP 内核收包 K2O 基准 |
 | `tests/` | 5 个策略引擎测试程序 |
 | `third_party/` | 三个 Git 子模块；不作为普通源码副本保存 |
 | `benchmark_release*.json` | 百万级原始基准结果 |
@@ -82,7 +83,7 @@ Journal / SHM / Synthetic
 
 | 子模块 | 仓库 | 固定 commit |
 | --- | --- | --- |
-| OMS | `https://github.com/isaacjlwu/oms.git` | `4d892f01454826eb6234fc63bdadebf8ec3c7350` |
+| OMS | `https://github.com/isaacjlwu/oms.git` | `4f5b5ed304b4898e5d71f0de4113f3f6107b41ff` |
 | Matching Engine | `https://github.com/isaacjlwu/matching_engine.git` | `d6bf9479276446192f3012bf2fe2e1e332c4d30a` |
 | Market Data Feed | `https://github.com/isaacjlwu/market_data_feed.git` | `3792cbbaf70cea7c15760a073bac74480a125a60` |
 
@@ -102,7 +103,7 @@ cmake --build build/release --parallel
 cmake --build build/release --target strategy_engine_check --parallel
 ```
 
-`strategy_engine_check` 显式构建并运行 12 项测试：5 个策略引擎测试，加上 OMS core、journal、market_data、recovery、reconcile、reconciliation 和 matching_engine_gateway 测试。独立副本实测 12/12 通过。
+`strategy_engine_check` 当前构建并运行 14 项测试：5 个策略运行测试、2 个多进程 synthetic/K2O 测试，加上 OMS core、journal、market_data、recovery、reconcile、reconciliation 和 matching_engine_gateway 测试。本轮原工作区实测 14/14 通过；此前独立副本的 12/12 结果不包含这两个新增基准测试。
 
 构建选项：
 
@@ -210,6 +211,67 @@ mkdir -p /tmp/strategy-engine-recovery
 | 错误 / 丢样 | 均为 0 |
 
 优化前同机 5 次为 P50 8.00–8.24μs、P99 19.55–20.59μs、P999 83.05–125.24μs；更早历史数据保留在 `benchmark_release_process_1.json` 至 `_5.json`。基准使用 `retain_reports=false`，只保留回报 ID 哈希用于去重，不保留全量回报；生产默认仍保留全量回报。
+
+### 5.1 多进程 synthetic T2O
+
+`apps/multiprocess_t2o_benchmark.cpp` 的默认 `synthetic` 模式把链路拆成三个进程，用共享内存 SPSC 环形队列传递行情和订单意图：
+
+```text
+行情进程用户态合成 t0 -> 行情 SHM -> 策略进程 -> 订单 SHM -> OMS submit() 返回 t4
+T2O = t4 - t0
+```
+
+- 父进程记录 `CLOCK_REALTIME` 与 `CLOCK_MONOTONIC` 基准，子进程把单调时钟映射到同一基准；t0 随行情传递。
+- 行情、策略、OMS 进程分别请求绑定 CPU 2/3/4；每条行情等 OMS 完成后再发下一条，测单在途流水线，不含排队积压。
+- 覆盖两次 SHM、固定规则策略、OMS 风控/预留/记账和模拟网关发送；不包含内核收包、协议解码、真实网络与柜台。
+- 运行：`./build/release/multiprocess_t2o_benchmark --mode synthetic --events 1000000`。
+
+2026-12-10 五次独立进程、每次 100 万行情结果：
+
+| 指标 | 五次结果范围 |
+| --- | --- |
+| synthetic T2O P50 | 4,118–4,227 ns |
+| synthetic T2O P99 | 10,630–10,926 ns |
+| synthetic T2O P999 | 21,498–21,929 ns |
+| synthetic T2O max | 96,460,242–173,964,267 ns |
+| 单在途订单完成速率 | 177,112–179,796 orders/s |
+| 错误 / 丢样 | 均为 0 / 0 |
+
+同日较早三次结果为 P50 4,217–4,433ns、P99 11,447–12,022ns、P999 23,812–24,655ns，仅保留为历史对照。本轮原始结果为 `multiprocess_t2o_release_1.json` 至 `_5.json`。
+
+### 5.2 完整 kernel-to-order（K2O）
+
+`k2o` 模式在相同三进程和单在途规则前接入真实 IPv4 TCP 回环，起点改为内核软件收包时间：
+
+```text
+TCP client 单帧发送（不在计时区间）
+  -> 内核 SO_TIMESTAMPNS 收包 t0
+  -> CustomTcpServer / CustomDecoder / 标准化
+  -> Dispatcher 收包线程到下游消费
+  -> 行情 SHM -> 固定规则策略 -> 订单 SHM
+  -> OMS 风控、预留、模拟网关 submit() 返回 t4
+K2O = t4 - t0
+```
+
+t0 取每个 Trade 帧第一段非空 `recvmsg` 的 `SCM_TIMESTAMPNS`，t4 直接读取同源 `CLOCK_REALTIME`。发送端编码和 `send` 不在计时区间；TCP 收包、epoll 唤醒、解码、CRC/序号校验、标准化、分发和后续发单均在区间内。下一帧只在上一笔 `submit()` 完成后发送，不 sleep、不 pacing、不批量发送。
+
+- 运行：`./build/release/multiprocess_t2o_benchmark --mode k2o --events 1000000`。
+- 缺时间戳、负延迟、非法帧、Gap、重复、分发丢弃/断连、OMS 失败或样本不完整都会非零退出，不跳过数据继续出结果。
+
+2026-12-10 五次独立进程、每次 100 万行情结果：
+
+| 指标 | 五次结果范围 |
+| --- | --- |
+| K2O P50 | 25,354–25,810 ns |
+| K2O P99 | 641,564–655,971 ns |
+| K2O P999 | 1,004,213–1,011,459 ns |
+| K2O max | 111,017,670–185,333,876 ns |
+| 单在途订单完成速率 | 21,059.8–21,328.3 orders/s |
+| 错误 / 丢样 / 缺内核时间戳 | 均为 0 / 0 / 0 |
+
+五轮合计 500 万帧全部解码、分发、消费并生成订单；Gap、重复、非法帧、分发丢弃和断连均为 0。原始结果为 `multiprocess_k2o_release_1.json` 至 `_5.json`。
+
+K2O 的 P99/P999 尾部显著高于 P50，所有 max 均原样保留；本次没有调度轨迹或缺页证据，不归因于某个单一系统事件。该结果也不与 market_data_feed 的持续灌流测试直接作优劣比较，两者 pacing、负载和运行配置不同。K2O 是本机 TCP 回环的软件收包口径，不是网卡 wire-to-order、真实柜台 O2R 或生产吞吐证明。
 
 其他回调与回报延迟的逐轮完整范围见 `design.md` 和 `benchmark_release_process_1.json` 至 `_5.json`。
 

@@ -92,7 +92,25 @@ add_executable(strategy_engine_benchmark apps/strategy_engine_benchmark.cpp)
 target_link_libraries(strategy_engine_benchmark PRIVATE strategy_engine_core)
 strat_warnings(strategy_engine_benchmark)
 
+add_executable(multiprocess_t2o_benchmark
+  apps/multiprocess_t2o_benchmark.cpp
+  "${STRAT_MD_ROOT}/src/ingest/custom_protocol.cpp"
+  "${STRAT_MD_ROOT}/src/ingest/custom_tcp.cpp"
+  "${STRAT_MD_ROOT}/src/distribution/legacy_dispatcher.cpp"
+)
+target_include_directories(multiprocess_t2o_benchmark PRIVATE "${STRAT_MD_ROOT}/include")
+target_link_libraries(multiprocess_t2o_benchmark PRIVATE oms_core Threads::Threads)
+strat_warnings(multiprocess_t2o_benchmark)
+add_test(NAME strategy_engine_multiprocess_t2o_synthetic_tests
+         COMMAND multiprocess_t2o_benchmark --mode synthetic --events 1000)
+add_test(NAME strategy_engine_multiprocess_k2o_tests
+         COMMAND multiprocess_t2o_benchmark --mode k2o --events 1000)
+set_tests_properties(strategy_engine_multiprocess_t2o_synthetic_tests
+                     strategy_engine_multiprocess_k2o_tests
+                     PROPERTIES TIMEOUT 120 RUN_SERIAL TRUE)
+
 set(STRATEGY_ENGINE_CHECK_TARGETS
+  multiprocess_t2o_benchmark
   strategy_engine_feed_tests
   strategy_engine_grid_tests
   strategy_engine_matching_runtime_tests
