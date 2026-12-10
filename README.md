@@ -82,9 +82,9 @@ Journal / SHM / Synthetic
 
 | 子模块 | 仓库 | 固定 commit |
 | --- | --- | --- |
-| OMS | `https://github.com/IsaacjlWu/oms.git` | `4d892f01454826eb6234fc63bdadebf8ec3c7350` |
-| Matching Engine | `https://github.com/IsaacjlWu/matching_engine.git` | `d6bf9479276446192f3012bf2fe2e1e332c4d30a` |
-| Market Data Feed | `https://github.com/IsaacjlWu/market_data_feed.git` | `f7ceda76cd00b71a646d4c8d28e16af6a1857353` |
+| OMS | `https://github.com/isaacjlwu/oms.git` | `4d892f01454826eb6234fc63bdadebf8ec3c7350` |
+| Matching Engine | `https://github.com/isaacjlwu/matching_engine.git` | `d6bf9479276446192f3012bf2fe2e1e332c4d30a` |
+| Market Data Feed | `https://github.com/isaacjlwu/market_data_feed.git` | `f9614c1655bb0d81f6e6181eea23a68001af6553` |
 
 默认构建不需要 QuickFIX、OpenCTP、WonderTrader-slim、Boost、Python、Node 或网络访问，因此无需递归初始化行情项目自己的可选子模块。
 
@@ -93,7 +93,7 @@ Journal / SHM / Synthetic
 环境要求：Linux、CMake ≥ 3.24、支持 C++20 的 GCC/Clang、POSIX Threads；命令使用 Ninja，安装后可直接复现。克隆和初始化子模块需要 Git，完成初始化后的构建不需要 Git、Shifu 或 Node。
 
 ```bash
-git clone https://github.com/IsaacjlWu/strategy_engine.git
+git clone https://github.com/isaacjlwu/strategy_engine.git
 cd strategy_engine
 git submodule update --init
 
