@@ -33,12 +33,11 @@ SubmitOutcome StrategyContext::submit(oms::NewOrderCommand command) {
   }
 
   const std::uint64_t sequence = ++sequence_;
-  const std::string prefix = run_id_ + ":" + strategy_id_;
   if (command.command_id.empty()) {
-    command.command_id = prefix + ":c" + std::to_string(sequence);
+    command.command_id = prefix_ + ":c" + std::to_string(sequence);
   }
   if (command.order_id.empty()) {
-    command.order_id = prefix + ":o" + std::to_string(sequence);
+    command.order_id = prefix_ + ":o" + std::to_string(sequence);
   }
   command.instrument_id = instrument_id_;
   command.owner_id = owner_id_;
@@ -57,7 +56,7 @@ SubmitOutcome StrategyContext::submit(oms::NewOrderCommand command) {
   if (submit_observer_) {
     submit_observer_(command.order_id, submitted_at, &outcome.result);
   }
-  outcome.order_id = command.order_id;
+  outcome.order_id = std::move(command.order_id);
   if (outcome.result.duplicate) {
     ++duplicate_commands_;
   }
@@ -77,7 +76,7 @@ oms::Result StrategyContext::cancel(std::string order_id) {
                        "strategy context is not bound to an OMS"};
   }
   oms::CancelOrderCommand command;
-  command.command_id = run_id_ + ":" + strategy_id_ + ":x" + std::to_string(++sequence_);
+  command.command_id = prefix_ + ":x" + std::to_string(++sequence_);
   command.order_id = std::move(order_id);
   command.timestamp_ns = now_ns_;
   const oms::Result result = oms_->submit(command);

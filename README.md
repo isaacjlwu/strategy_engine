@@ -198,16 +198,18 @@ mkdir -p /tmp/strategy-engine-recovery
 
 ## 5. 核心指标实测
 
-环境：Linux x86_64、GCC 14.3.0、C++20、Release、16 个在线 CPU。正式结果为 5 次独立进程，每次 100 万有效行情、100 万实际外发订单、100 万成交和 200 万总报告。
+环境：Linux x86_64、GCC 14.3.0、C++20、Release、16 个在线 CPU。2026-12-10 优化后复测为 5 次独立进程，每次 100 万有效行情、100 万实际外发订单、100 万成交和 200 万总报告。
 
-| 指标 | 五次独立进程结果 |
+| 指标 | 五次独立进程结果（2026-12-10 优化后） |
 | --- | --- |
-| 行情/订单吞吐 | 80,216.51–84,631.81 events/s 与 orders/s |
-| tick-to-order P50 | 6,658–7,101 ns |
-| tick-to-order P99 | 14,983–16,414 ns |
-| tick-to-order P999 | 26,574–37,093 ns |
-| tick-to-order max | 62,946,492–88,842,591 ns |
+| 行情/订单吞吐 | 77,363.95–82,324.31 events/s 与 orders/s |
+| tick-to-order P50 | 4,457–4,798 ns |
+| tick-to-order P99 | 12,947–14,073 ns |
+| tick-to-order P999 | 41,932–73,703 ns |
+| tick-to-order max | 28,761,538–103,752,049 ns |
 | 错误 / 丢样 | 均为 0 |
+
+优化前同机 5 次为 P50 8.00–8.24μs、P99 19.55–20.59μs、P999 83.05–125.24μs；更早历史数据保留在 `benchmark_release_process_1.json` 至 `_5.json`。基准使用 `retain_reports=false`，只保留回报 ID 哈希用于去重，不保留全量回报；生产默认仍保留全量回报。
 
 其他回调与回报延迟的逐轮完整范围见 `design.md` 和 `benchmark_release_process_1.json` 至 `_5.json`。
 

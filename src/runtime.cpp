@@ -120,6 +120,10 @@ Runtime::Runtime(RuntimeConfig config, std::unique_ptr<MarketFeed> feed,
     oms_ = std::make_unique<oms::Oms>(std::move(risk), oms_gateway, config_.account,
                                       std::move(journal));
   }
+  oms_->set_retain_reports(config_.retain_reports);
+  if (config_.order_capacity > 0) {
+    oms_->reserve_state(config_.order_capacity, config_.order_capacity);
+  }
   if (config_.bar_period_ns > 0) {
     bars_ = std::make_unique<md::preprocess::TradeAggregator>(1, config_.bar_period_ns);
   } else if (config_.bar_period_ns < 0) {
@@ -497,7 +501,7 @@ RunStats Runtime::run() {
         }
       }
 
-      if (!pump_reports() && stop_.load(std::memory_order_acquire)) {
+      if (stop_.load(std::memory_order_acquire)) {
         break;
       }
       try {
@@ -510,7 +514,9 @@ RunStats Runtime::run() {
         record_error("strategy market callback failed with an unknown exception", true);
         break;
       }
-      (void)pump_reports();
+      if (!pump_reports() && stop_.load(std::memory_order_acquire)) {
+        break;
+      }
       continue;
     }
 

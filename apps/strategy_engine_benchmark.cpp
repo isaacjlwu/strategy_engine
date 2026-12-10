@@ -132,9 +132,9 @@ class BenchmarkStrategy final : public strat::Strategy {
     command.price = view.bid();
     command.quantity = 1;
     last_order_id_.clear();
-    const strat::SubmitOutcome outcome = context.submit(command);
+    strat::SubmitOutcome outcome = context.submit(command);
     if (outcome.ok() && !outcome.result.duplicate) {
-      last_order_id_ = outcome.order_id;
+      last_order_id_ = std::move(outcome.order_id);
       last_price_ = command.price;
     }
   }
@@ -214,6 +214,8 @@ RoundResult run_round(const Options& options, std::size_t round, std::size_t cap
   config.idle_sleep_ns = 0;
   config.collect_latency = true;
   config.latency_capacity = capacity;
+  config.order_capacity = *options.orders;
+  config.retain_reports = false;
 
   oms::SimulatedGateway gateway(20261210ULL + static_cast<unsigned long long>(round));
   if (!gateway.connect()) {

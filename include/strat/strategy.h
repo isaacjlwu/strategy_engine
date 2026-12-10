@@ -108,6 +108,7 @@ class StrategyContext {
     owner_id_ = std::move(owner_id);
     account_id_ = std::move(account_id);
     run_id_ = std::move(run_id);
+    prefix_ = run_id_ + ":" + strategy_id_;
   }
 
   void set_now(oms::TimeNs now_ns) noexcept { now_ns_ = now_ns; }
@@ -120,6 +121,7 @@ class StrategyContext {
   std::string owner_id_;
   std::string account_id_;
   std::string run_id_;
+  std::string prefix_;
   oms::TimeNs now_ns_{0};
   std::uint64_t sequence_{0};
   std::uint64_t submissions_{0};

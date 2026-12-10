@@ -44,6 +44,8 @@ struct RuntimeConfig {
   bool recover{false};
   bool collect_latency{false};
   std::size_t latency_capacity{65'536};
+  std::size_t order_capacity{0};
+  bool retain_reports{true};
 };
 
 struct RunStats {
