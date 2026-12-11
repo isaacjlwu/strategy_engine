@@ -83,7 +83,7 @@ Journal / SHM / Synthetic
 
 | 子模块 | 仓库 | 固定 commit |
 | --- | --- | --- |
-| OMS | `https://github.com/isaacjlwu/oms.git` | `4f5b5ed304b4898e5d71f0de4113f3f6107b41ff` |
+| OMS | `https://github.com/isaacjlwu/oms.git` | `a89fd641205c2d384cd5adc3670a7d541e024689` |
 | Matching Engine | `https://github.com/isaacjlwu/matching_engine.git` | `d6bf9479276446192f3012bf2fe2e1e332c4d30a` |
 | Market Data Feed | `https://github.com/isaacjlwu/market_data_feed.git` | `3792cbbaf70cea7c15760a073bac74480a125a60` |
 
@@ -226,18 +226,18 @@ T2O = t4 - t0
 - 覆盖两次 SHM、固定规则策略、OMS 风控/预留/记账和模拟网关发送；不包含内核收包、协议解码、真实网络与柜台。
 - 运行：`./build/release/multiprocess_t2o_benchmark --mode synthetic --events 1000000`。
 
-2026-12-10 五次独立进程、每次 100 万行情结果：
+2026-12-11 十次独立进程、每次 100 万行情结果：
 
-| 指标 | 五次结果范围 |
+| 指标 | 十次结果范围 |
 | --- | --- |
-| synthetic T2O P50 | 4,118–4,227 ns |
-| synthetic T2O P99 | 10,630–10,926 ns |
-| synthetic T2O P999 | 21,498–21,929 ns |
-| synthetic T2O max | 96,460,242–173,964,267 ns |
-| 单在途订单完成速率 | 177,112–179,796 orders/s |
+| synthetic T2O P50 | 3,751–3,867 ns |
+| synthetic T2O P99 | 8,504–9,789 ns |
+| synthetic T2O P999 | 20,122–20,533 ns |
+| synthetic T2O max | 78,905,912–175,810,972 ns |
+| 单在途订单完成速率 | 189,887–198,802 orders/s |
 | 错误 / 丢样 | 均为 0 / 0 |
 
-同日较早三次结果为 P50 4,217–4,433ns、P99 11,447–12,022ns、P999 23,812–24,655ns，仅保留为历史对照。本轮原始结果为 `multiprocess_t2o_release_1.json` 至 `_5.json`。
+本轮原始结果为 `multiprocess_t2o_20261211_1.json` 至 `_10.json`。上一日五次原始文件 `multiprocess_t2o_release_1.json` 至 `_5.json` 继续保留，不参与本次范围。
 
 ### 5.2 完整 kernel-to-order（K2O）
 
@@ -258,18 +258,18 @@ t0 取每个 Trade 帧第一段非空 `recvmsg` 的 `SCM_TIMESTAMPNS`，t4 直�
 - 运行：`./build/release/multiprocess_t2o_benchmark --mode k2o --events 1000000`。
 - 缺时间戳、负延迟、非法帧、Gap、重复、分发丢弃/断连、OMS 失败或样本不完整都会非零退出，不跳过数据继续出结果。
 
-2026-12-10 五次独立进程、每次 100 万行情结果：
+2026-12-11 十次独立进程、每次 100 万行情结果：
 
-| 指标 | 五次结果范围 |
+| 指标 | 十次结果范围 |
 | --- | --- |
-| K2O P50 | 25,354–25,810 ns |
-| K2O P99 | 641,564–655,971 ns |
-| K2O P999 | 1,004,213–1,011,459 ns |
-| K2O max | 111,017,670–185,333,876 ns |
-| 单在途订单完成速率 | 21,059.8–21,328.3 orders/s |
+| K2O P50 | 22,856–23,889 ns |
+| K2O P99 | 600,063–637,406 ns |
+| K2O P999 | 1,000,787–1,005,767 ns |
+| K2O max | 73,788,712–175,623,952 ns |
+| 单在途订单完成速率 | 22,426.9–23,691.7 orders/s |
 | 错误 / 丢样 / 缺内核时间戳 | 均为 0 / 0 / 0 |
 
-五轮合计 500 万帧全部解码、分发、消费并生成订单；Gap、重复、非法帧、分发丢弃和断连均为 0。原始结果为 `multiprocess_k2o_release_1.json` 至 `_5.json`。
+十轮合计 1,000 万帧全部解码、分发、消费并生成订单；Gap、重复、非法帧、分发丢弃和断连均为 0。原始结果为 `multiprocess_k2o_20261211_1.json` 至 `_10.json`，上一日五次 `multiprocess_k2o_release_1.json` 至 `_5.json` 继续保留。
 
 K2O 的 P99/P999 尾部显著高于 P50，所有 max 均原样保留；本次没有调度轨迹或缺页证据，不归因于某个单一系统事件。该结果也不与 market_data_feed 的持续灌流测试直接作优劣比较，两者 pacing、负载和运行配置不同。K2O 是本机 TCP 回环的软件收包口径，不是网卡 wire-to-order、真实柜台 O2R 或生产吞吐证明。
 

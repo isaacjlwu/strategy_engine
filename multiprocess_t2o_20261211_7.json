@@ -1,0 +1,1 @@
+{"schema":"multiprocess_t2o/v1","events":1000000,"orders":1000000,"samples":1000000,"errors":0,"dropped":0,"p50_ns":3867,"p99_ns":9528,"p999_ns":20533,"max_ns":168722645,"mean_ns":4425,"throughput_per_s":190914,"elapsed_ns":5237948677}
